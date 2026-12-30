@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="session" content="__SESSION_TOKEN__">
+<title>Head Nod and Shake Detection using HMM</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<svg id="symbols" width="0" height="0" aria-hidden="true">
+<symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 4-12 2 4h2"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></symbol>
+<symbol id="nod" viewBox="0 0 24 24"><path d="m6 8 6-6 6 6M6 16l6 6 6-6M12 2v20"/></symbol>
+<symbol id="shake" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M2 12h20"/></symbol>
+<symbol id="still" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+<symbol id="track" viewBox="0 0 24 24"><path d="M8 2H4a2 2 0 0 0-2 2v4m14-6h4a2 2 0 0 1 2 2v4M2 16v4a2 2 0 0 0 2 2h4m8 0h4a2 2 0 0 0 2-2v-4"/><circle cx="12" cy="11" r="5"/><path d="M6 19q6-6 12 0"/></symbol>
+<symbol id="learn" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></symbol>
+</svg>
+<header class="wrap">
+  <div class="identity">
+    <span class="logo"><svg><use href="#pulse"/></svg></span>
+    <div><h1>Head Motion Lab</h1><p>Nod &amp; shake detection <span> / </span> Hidden Markov Models</p></div>
+  </div>
+  <div class="private"><svg><use href="#lock"/></svg> On this device</div>
+</header>
+<main class="wrap">
+  <div id="alert" role="status" hidden></div>
+  <div class="workspace">
+    <section class="panel preview">
+      <div id="stage">
+        <div id="placeholder">
+          <canvas id="pose" aria-label="Illustration of the sample head rotation"></canvas>
+          <h2 id="emptyTitle">Explore a gesture</h2>
+          <p id="emptyHint">Try a sample below or start your camera.</p>
+        </div>
+        <video id="video" autoplay playsinline muted hidden></video>
+        <canvas id="landmarks" hidden></canvas>
+        <span class="chip" id="feed"><i></i><span>CAMERA OFF</span></span>
+        <div class="guide" id="guide" hidden></div>
+      </div>
+      <div class="tools">
+        <button id="toggle" disabled><svg><use href="#camera"/></svg><span>Start camera</span></button>
+        <select aria-label="Select camera" id="devices" hidden></select>
+        <label><input type="checkbox" id="points" checked> Tracking points</label>
+        <button id="center" class="plain" disabled><svg><use href="#track"/></svg>Recenter</button>
+      </div>
+      <div id="simulate" hidden><span>Sample signals</span><button id="demoNod"><svg><use href="#nod"/></svg>Nod</button><button id="demoShake"><svg><use href="#shake"/></svg>Shake</button><button id="demoTurn">One-way turn</button><button id="demoStill">Still</button></div>
+    </section>
+    <aside>
+      <section class="panel current">
+        <div class="heading"><h2>Gesture</h2><span class="badge" id="source">Starter models</span></div>
+        <div id="outcome" class="result">
+          <span class="signal"><svg><use id="symbol" href="#still"/></svg></span>
+          <div aria-live="polite"><h3 id="result">Waiting</h3><p id="description">Choose a sample or start your camera.</p></div>
+        </div>
+        <div class="totals">
+          <span><svg><use href="#nod"/></svg>Live nods <b id="nodCount">0</b></span>
+          <span><svg><use href="#shake"/></svg>Live shakes <b id="shakeCount">0</b></span>
+          <button class="plain" aria-label="Reset counters" title="Reset counters" id="clear"><svg><use href="#reset"/></svg></button>
+        </div>
+      </section>
+      <section class="panel graph">
+        <div class="heading"><h2>Head movement</h2><small>Last 4 seconds</small></div>
+        <div class="legend">
+          <span><i></i>Pitch <b id="pitch">—</b></span>
+          <span><i></i>Yaw <b id="yaw">—</b></span>
+        </div>
+        <canvas id="plot" aria-label="Recent pitch and yaw in degrees"></canvas>
+        <div class="scores">
+          <div><span>Nod score</span><b id="nodScore">—</b></div>
+          <div><span>Shake score</span><b id="shakeScore">—</b></div>
+        </div>
+        <details><summary>How to read the scores</summary>
+          <p>Pitch tracks up and down. Yaw tracks left and right. The higher average log-likelihood is the better match. A clear reversal and enough separation between scores are required.</p>
+          <p id="sequence"></p>
+        </details>
+      </section>
+    </aside>
+  </div>
+  <section class="panel history"><div class="heading"><h2>Session timeline</h2><button class="plain" id="erase">Clear timeline</button></div><div id="events" aria-live="polite"><span>Completed gestures and sample tests appear here.</span></div></section>
+  <section class="panel personal" id="personal">
+    <div class="intro" id="intro">
+      <span class="mini"><svg><use href="#learn"/></svg></span>
+      <div><h2 id="modelTitle">Train with your own movements</h2>
+      <p id="modelInfo">Optional · Record 3 nods and 3 shakes. Only the angle measurements are saved.</p></div>
+      <button class="primary" id="train">Start training</button>
+    </div>
+    <div id="saved" hidden>
+      <span id="location"></span><button class="plain" id="download">Export CSV</button><button class="plain" id="delete">Delete samples</button>
+    </div>
+    <div id="training" hidden>
+      <div class="heading"><h2 id="trainTitle">Record your gestures</h2><small id="counter">0 / 6</small></div>
+      <progress id="progress" max="6" value="0"></progress>
+      <p id="instructions"></p>
+      <div class="actions"><button class="primary" id="record">Record nod</button><button id="cancel">Cancel</button></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><span>Camera frames stay in your browser.</span><span>Anas Ali Tayyab &nbsp; / &nbsp; MediaPipe + Python</span></footer>
+</body>
+</html>
